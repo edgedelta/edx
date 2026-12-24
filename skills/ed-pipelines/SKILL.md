@@ -42,6 +42,38 @@ with `edx pipelines deploy-command <conf-id>`. Kubernetes requires
 After uninstalling agents, `edx pipelines delete <conf-id> --yes` removes the config.
 These commands require an edx build exposing `create/delete`; inspect `--help`.
 
+## Creating a cloud fleet
+
+A cloud fleet runs a pipeline on agents that Edge Delta hosts. There is no dedicated
+command, so use `edx api`: create a cloud pipeline, then a fleet on it.
+`edx pipelines create` only makes edge pipelines.
+
+```bash
+# 1. Create the pipeline. Without "content" it gets a base config with these inputs.
+edx api POST /hosted_agent/pipeline \
+  --data '{"tag":"my-cloud-fleet","endpoints":["http","https","grpcs"]}' > conf.json
+
+# 2. Create the fleet on that pipeline
+jq '{name: .tag, conf_id: .id, cloud: "aws", region: "us-west2", compute_unit: 1,
+     enabled_endpoints: ["http","https","grpcs"]}' conf.json > fleet.json
+edx api POST /hosted_agent --data @fleet.json > created.json
+
+# 3. Check the runtime, then poll until status is "ready"
+jq -r '.processor_runtime // "go"' created.json
+edx api GET "/hosted_agent/$(jq -r .env_id created.json)" | jq '{status, error, endpoints}'
+```
+
+- **Leave out `processor_runtime`, `compactor_runtime` and `rollup_runtime`.** New
+  fleets then run RED, the current agent. An explicit `"go"` always wins and creates
+  a fleet on the older Go agent, so set it only when the user asks for Go.
+- With no runtime set, the API still picks Go when the pipeline has a node RED cannot
+  run, or already has a Go fleet. If step 3 prints `go`, tell the user.
+- Leave out `processor_version` and `agent_version` too, to get the current releases.
+- To use your own config, run `edx pipelines validate --file` on it, then pass the YAML
+  as `content` in step 1.
+- `edx api GET /hosted_agent/compute_units` lists sizes and their ingestion rates.
+- To move an existing Go fleet to RED, see **ed-intelligent-pipeline-migration**.
+
 ## Fleet Visibility
 
 ```bash
@@ -264,4 +296,5 @@ Notes:
 | Agent wedged / heartbeat frozen after deploy | A new source's port is already bound (fails the whole graph). Deploy with `--wait`; check `edx health problems` and agent logs; free the port or restart the agent |
 | Agents not picking up deploy | `edx fleet deployments <pipeline-id>`; check agent connectivity |
 | Capture returns nothing | Confirm node names (`edx pipelines get`), extend `--duration`, ensure traffic flows |
+| New cloud fleet runs the Go agent | The create request set `processor_runtime` to `go`, or the pipeline has a node RED cannot run or an existing Go fleet. See "Creating a cloud fleet" |
 | Data missing downstream | Live-capture the node chain to find where items drop |
