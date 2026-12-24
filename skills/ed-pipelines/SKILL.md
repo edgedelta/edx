@@ -63,11 +63,16 @@ jq -r '.processor_runtime // "go"' created.json
 edx api GET "/hosted_agent/$(jq -r .env_id created.json)" | jq '{status, error, endpoints}'
 ```
 
+> **Go cloud fleets will be deprecated soon.** Do not choose Go unless the user really
+> needs it, for example for a node RED cannot run. Before creating a Go fleet, warn the
+> user about the deprecation and get their confirmation.
+
 - **Leave out `processor_runtime`, `compactor_runtime` and `rollup_runtime`.** New
-  fleets then run RED, the current agent. An explicit `"go"` always wins and creates
-  a fleet on the older Go agent, so set it only when the user asks for Go.
+  fleets then run RED, the current agent. An explicit `"go"` always wins, so never
+  copy it from an example or another fleet.
 - With no runtime set, the API still picks Go when the pipeline has a node RED cannot
-  run, or already has a Go fleet. If step 3 prints `go`, tell the user.
+  run, or already has a Go fleet. If step 3 prints `go`, tell the user why and warn
+  them about the deprecation.
 - Leave out `processor_version` and `agent_version` too, to get the current releases.
 - To use your own config, run `edx pipelines validate --file` on it, then pass the YAML
   as `content` in step 1.
@@ -296,5 +301,5 @@ Notes:
 | Agent wedged / heartbeat frozen after deploy | A new source's port is already bound (fails the whole graph). Deploy with `--wait`; check `edx health problems` and agent logs; free the port or restart the agent |
 | Agents not picking up deploy | `edx fleet deployments <pipeline-id>`; check agent connectivity |
 | Capture returns nothing | Confirm node names (`edx pipelines get`), extend `--duration`, ensure traffic flows |
-| New cloud fleet runs the Go agent | The create request set `processor_runtime` to `go`, or the pipeline has a node RED cannot run or an existing Go fleet. See "Creating a cloud fleet" |
+| New cloud fleet runs the Go agent | The create request set `processor_runtime` to `go`, or the pipeline has a node RED cannot run or an existing Go fleet. Go cloud fleets will be deprecated soon; see "Creating a cloud fleet" |
 | Data missing downstream | Live-capture the node chain to find where items drop |
